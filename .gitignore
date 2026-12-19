@@ -1,5 +1,5 @@
 # dependencies
-node_modules/
+/node_modules
 /.pnp
 .pnp.js
 
@@ -23,7 +23,10 @@ yarn-debug.log*
 yarn-error.log*
 
 # local env files
-.env*.local
+.env
+.env.*
+!.env.local.example
+!.env.example
 
 # vercel
 .vercel
@@ -31,6 +34,3 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
-
-node_modules/
-.next/

@@ -1,43 +1,81 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { Mail, Lock, Gavel, Eye, EyeOff, Loader2 } from 'lucide-react'
 import { signIn } from '@/lib/auth'
+import { useAuth } from '@/components/AuthProvider'
 import toast from 'react-hot-toast'
+
+function getAuthErrorMessage(err: unknown): string {
+  const code = (err as { code?: string })?.code ?? ''
+  const msg = err instanceof Error ? err.message : ''
+  const combined = `${code} ${msg}`
+
+  if (
+    combined.includes('user-not-found') ||
+    combined.includes('wrong-password') ||
+    combined.includes('invalid-credential')
+  ) {
+    return 'Invalid email or password'
+  }
+  if (combined.includes('invalid-email')) return 'Please enter a valid email address'
+  if (combined.includes('too-many-requests')) return 'Too many attempts — please try again later'
+  if (combined.includes('network-request-failed')) return 'Network error — check your connection'
+  return 'Login failed — please try again'
+}
 
 export default function LoginPage() {
   const router = useRouter()
+  const { user, loading: authLoading } = useAuth()
   const [email,    setEmail]    = useState('')
   const [password, setPassword] = useState('')
   const [showPw,   setShowPw]   = useState(false)
   const [loading,  setLoading]  = useState(false)
+  const [error,    setError]    = useState('')
+
+  useEffect(() => {
+    if (!authLoading && user) {
+      router.replace('/dashboard')
+    }
+  }, [user, authLoading, router])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
+    setError('')
+    const trimmedEmail = email.trim()
+    if (!trimmedEmail || !password) {
+      setError('Please enter your email and password')
+      return
+    }
     setLoading(true)
     try {
-      await signIn(email, password)
+      await signIn(trimmedEmail, password)
       toast.success('Welcome back!')
       router.push('/dashboard')
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Login failed'
-      if (msg.includes('user-not-found') || msg.includes('wrong-password') || msg.includes('invalid-credential')) {
-        toast.error('Invalid email or password')
-      } else {
-        toast.error('Login failed — please try again')
-      }
+      const friendly = getAuthErrorMessage(err)
+      setError(friendly)
+      toast.error(friendly)
     } finally {
       setLoading(false)
     }
   }
 
-  const inputCls = "w-full pl-10 pr-4 py-3 rounded-xl bg-dark-600/80 border border-white/5 text-white placeholder-white/20 text-sm focus:outline-none focus:border-primary-500/50 focus:ring-1 focus:ring-primary-500/20 transition-all"
+  if (!authLoading && user) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-dark-900 flex items-center justify-center">
+        <Loader2 size={32} className="animate-spin text-primary-400" />
+      </div>
+    )
+  }
+
+  const inputCls = "w-full pl-10 pr-4 py-3 rounded-xl bg-slate-100 dark:bg-dark-600/80 border border-slate-200 dark:border-white/5 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-white/20 text-sm focus:outline-none focus:border-primary-500/50 focus:ring-1 focus:ring-primary-500/20 transition-all"
 
   return (
-    <div className="min-h-screen bg-dark-900 flex items-center justify-center px-4 relative overflow-hidden">
+    <div className="min-h-screen bg-slate-50 dark:bg-dark-900 flex items-center justify-center px-4 pt-24 pb-12 relative overflow-hidden">
       {/* Background orbs */}
       <div className="absolute top-1/3 left-1/4 w-80 h-80 rounded-full bg-primary-600/10 blur-[100px] pointer-events-none" />
       <div className="absolute bottom-1/3 right-1/4 w-60 h-60 rounded-full bg-accent-500/8 blur-[80px] pointer-events-none" />
@@ -49,20 +87,26 @@ export default function LoginPage() {
         className="relative w-full max-w-md"
       >
         {/* Card */}
-        <div className="bg-dark-700/80 backdrop-blur-xl border border-white/10 rounded-3xl p-8 shadow-2xl shadow-black/40">
+        <div className="bg-white/90 dark:bg-dark-700/80 backdrop-blur-xl border border-slate-200 dark:border-white/10 rounded-3xl p-8 shadow-2xl shadow-black/10 dark:shadow-black/40">
           {/* Logo */}
           <div className="text-center mb-8">
             <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-primary-500 to-primary-700 flex items-center justify-center shadow-xl shadow-primary-500/30 mx-auto mb-4">
               <Gavel size={26} className="text-white" />
             </div>
-            <h1 className="text-2xl font-bold font-outfit text-white">Welcome back</h1>
-            <p className="text-sm text-white/40 mt-1">Sign in to your AuctionWise account</p>
+            <h1 className="text-2xl font-bold font-outfit text-slate-900 dark:text-white">Welcome back</h1>
+            <p className="text-sm text-slate-500 dark:text-white/40 mt-1">Sign in to your AuctionWise account</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            {error && (
+              <div role="alert" className="px-4 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 dark:text-red-400 text-xs font-medium">
+                {error}
+              </div>
+            )}
+
             {/* Email */}
             <div className="relative">
-              <Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/30" />
+              <Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-white/30" />
               <input
                 type="email"
                 required
@@ -71,12 +115,13 @@ export default function LoginPage() {
                 placeholder="you@example.com"
                 className={inputCls}
                 autoComplete="email"
+                aria-label="Email address"
               />
             </div>
 
             {/* Password */}
             <div className="relative">
-              <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/30" />
+              <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-white/30" />
               <input
                 type={showPw ? 'text' : 'password'}
                 required
@@ -85,11 +130,13 @@ export default function LoginPage() {
                 placeholder="••••••••"
                 className={inputCls + ' pr-10'}
                 autoComplete="current-password"
+                aria-label="Password"
               />
               <button
                 type="button"
                 onClick={() => setShowPw(v => !v)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-white/30 hover:text-white/60 transition-colors"
+                aria-label={showPw ? 'Hide password' : 'Show password'}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-white/30 hover:text-slate-600 dark:hover:text-white/60 transition-colors"
               >
                 {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
@@ -106,9 +153,9 @@ export default function LoginPage() {
             </motion.button>
           </form>
 
-          <p className="text-center text-sm text-white/40 mt-6">
-            Don't have an account?{' '}
-            <Link href="/signup" className="text-primary-400 hover:text-primary-300 font-semibold transition-colors">
+          <p className="text-center text-sm text-slate-500 dark:text-white/40 mt-6">
+            Don&apos;t have an account?{' '}
+            <Link href="/signup" className="text-primary-600 dark:text-primary-400 hover:text-primary-500 dark:hover:text-primary-300 font-semibold transition-colors">
               Sign Up
             </Link>
           </p>

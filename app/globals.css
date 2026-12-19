@@ -12,8 +12,12 @@
     scroll-behavior: smooth;
   }
 
+  html.dark {
+    color-scheme: dark;
+  }
+
   body {
-    @apply bg-dark-900 text-white min-h-screen;
+    @apply bg-slate-50 text-slate-900 min-h-screen transition-colors duration-200;
   }
 
   .dark body {
@@ -24,7 +28,7 @@
 @layer components {
   /* Glass card */
   .glass {
-    @apply backdrop-blur-xl bg-white/5 border border-white/10;
+    @apply backdrop-blur-xl bg-black/5 border border-black/10 dark:bg-white/5 dark:border-white/10;
   }
 
   /* Section wrapper */
@@ -34,11 +38,17 @@
 
   /* Gradient text */
   .gradient-text {
-    @apply bg-gradient-to-r from-white via-primary-200 to-primary-400 bg-clip-text text-transparent;
+    @apply bg-gradient-to-r from-slate-900 via-primary-700 to-primary-500 dark:from-white dark:via-primary-200 dark:to-primary-400 bg-clip-text text-transparent;
   }
 
   /* Skeleton shimmer */
   .skeleton {
+    background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
+    background-size: 1000px 100%;
+    animation: shimmer 2s linear infinite;
+  }
+
+  .dark .skeleton {
     background: linear-gradient(90deg, #1a1a2e 25%, #20203a 50%, #1a1a2e 75%);
     background-size: 1000px 100%;
     animation: shimmer 2s linear infinite;
@@ -48,14 +58,26 @@
 @layer utilities {
   .font-outfit { font-family: var(--font-outfit), sans-serif; }
   .font-inter  { font-family: var(--font-inter),  sans-serif; }
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
 }
 
 /* Scrollbar */
-::-webkit-scrollbar       { width: 6px; height: 6px; }
-::-webkit-scrollbar-track { background: #0f0f1a; }
-::-webkit-scrollbar-thumb { background: #7c3aed40; border-radius: 99px; }
+::-webkit-scrollbar             { width: 6px; height: 6px; }
+::-webkit-scrollbar-track       { background: #f1f5f9; }
+.dark ::-webkit-scrollbar-track { background: #0f0f1a; }
+::-webkit-scrollbar-thumb       { background: #7c3aed40; border-radius: 99px; }
 ::-webkit-scrollbar-thumb:hover { background: #7c3aed80; }
 
 /* Hide number input arrows */
+input[type=number] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
 input[type=number]::-webkit-inner-spin-button,
-input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; }
+input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }

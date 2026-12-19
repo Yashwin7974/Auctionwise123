@@ -1,24 +1,38 @@
+import { timingSafeEqual } from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
-import { collection, getDocs, doc, updateDoc } from 'firebase/firestore'
-import { db } from '@/lib/firebase'
 
 export const dynamic = 'force-dynamic'
 
-export async function GET(req: NextRequest) {
+function isAuthorized(secret: string | null): boolean {
+  const expected = process.env.SEED_SECRET
+  if (!expected || !secret) return false
+  const a = Buffer.from(secret)
+  const b = Buffer.from(expected)
+  if (a.length !== b.length) return false
+  return timingSafeEqual(a, b)
+}
+
+export async function POST(req: NextRequest) {
+  if (!isAuthorized(req.headers.get('x-seed-secret'))) {
+    return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  }
+
   try {
+    const { db } = await import('@/lib/firebase')
+    const { collection, getDocs, doc, updateDoc } = await import('firebase/firestore')
+
     const snap = await getDocs(collection(db, 'auctions'))
     let count = 0
     for (const d of snap.docs) {
       const data = d.data()
-      if (data.images && data.images.length > 0) {
-        const firstImg = data.images[0]
-        const newImages = [firstImg]
-        await updateDoc(doc(db, 'auctions', d.id), { images: newImages })
+      if (Array.isArray(data.images) && data.images.length > 1 && typeof data.images[0] === 'string') {
+        await updateDoc(doc(db, 'auctions', d.id), { images: [data.images[0]] })
         count++
       }
     }
     return NextResponse.json({ success: true, count })
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 })
+  } catch (err) {
+    console.error('[fix-images] Error:', err)
+    return NextResponse.json({ error: 'Internal server error' }, { status: 500 })
   }
 }

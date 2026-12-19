@@ -1,49 +1,94 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { motion } from 'framer-motion'
 import { Mail, Lock, User, Gavel, Eye, EyeOff, Loader2, CheckCircle } from 'lucide-react'
 import { signUp } from '@/lib/auth'
+import { useAuth } from '@/components/AuthProvider'
 import toast from 'react-hot-toast'
 
 const RULES = [
-  { label: '8+ characters',         test: (p: string) => p.length >= 8 },
-  { label: 'Uppercase letter',       test: (p: string) => /[A-Z]/.test(p) },
-  { label: 'Number or symbol',       test: (p: string) => /[0-9!@#$%^&*]/.test(p) },
+  { label: '8+ characters',   test: (p: string) => p.length >= 8 },
+  { label: 'Uppercase letter', test: (p: string) => /[A-Z]/.test(p) },
+  { label: 'Number or symbol', test: (p: string) => /[0-9!@#$%^&*]/.test(p) },
 ]
+
+function getSignupErrorMessage(err: unknown): string {
+  const code = (err as { code?: string })?.code ?? ''
+  const msg = err instanceof Error ? err.message : ''
+  const combined = `${code} ${msg}`
+
+  if (combined.includes('email-already-in-use')) return 'Email already in use — try logging in'
+  if (combined.includes('weak-password')) return 'Password is too weak'
+  if (combined.includes('invalid-email')) return 'Please enter a valid email address'
+  if (combined.includes('too-many-requests')) return 'Too many attempts — please try again later'
+  if (combined.includes('network-request-failed')) return 'Network error — check your connection'
+  return 'Sign up failed — please try again'
+}
 
 export default function SignupPage() {
   const router = useRouter()
+  const { user, loading: authLoading } = useAuth()
   const [name,     setName]     = useState('')
   const [email,    setEmail]    = useState('')
   const [password, setPassword] = useState('')
   const [showPw,   setShowPw]   = useState(false)
   const [loading,  setLoading]  = useState(false)
+  const [error,    setError]    = useState('')
+
+  useEffect(() => {
+    if (!authLoading && user) {
+      router.replace('/dashboard')
+    }
+  }, [user, authLoading, router])
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (password.length < 6) { toast.error('Password must be at least 6 characters'); return }
+    setError('')
+    const trimmedName = name.trim()
+    const trimmedEmail = email.trim()
+
+    if (trimmedName.length < 2) {
+      const msg = 'Please enter your full name'
+      setError(msg)
+      toast.error(msg)
+      return
+    }
+    if (password.length < 8) {
+      const msg = 'Password must be at least 8 characters'
+      setError(msg)
+      toast.error(msg)
+      return
+    }
+
     setLoading(true)
     try {
-      await signUp(email, password, name)
+      await signUp(trimmedEmail, password, trimmedName)
       toast.success('Account created! Welcome to AuctionWise 🎉')
       router.push('/dashboard')
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : ''
-      if (msg.includes('email-already-in-use')) toast.error('Email already in use — try logging in')
-      else if (msg.includes('weak-password'))   toast.error('Password is too weak')
-      else                                      toast.error('Sign up failed — please try again')
+      const friendly = getSignupErrorMessage(err)
+      setError(friendly)
+      toast.error(friendly)
     } finally {
       setLoading(false)
     }
   }
 
-  const inputCls = "w-full pl-10 pr-4 py-3 rounded-xl bg-dark-600/80 border border-white/5 text-white placeholder-white/20 text-sm focus:outline-none focus:border-primary-500/50 focus:ring-1 focus:ring-primary-500/20 transition-all"
+  if (!authLoading && user) {
+    return (
+      <div className="min-h-screen bg-slate-50 dark:bg-dark-900 flex items-center justify-center">
+        <Loader2 size={32} className="animate-spin text-primary-400" />
+      </div>
+    )
+  }
+
+  const inputCls = "w-full pl-10 pr-4 py-3 rounded-xl bg-slate-100 dark:bg-dark-600/80 border border-slate-200 dark:border-white/5 text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-white/20 text-sm focus:outline-none focus:border-primary-500/50 focus:ring-1 focus:ring-primary-500/20 transition-all"
 
   return (
-    <div className="min-h-screen bg-dark-900 flex items-center justify-center px-4 relative overflow-hidden">
+    <div className="min-h-screen bg-slate-50 dark:bg-dark-900 flex items-center justify-center px-4 pt-24 pb-12 relative overflow-hidden">
       {/* Background orbs */}
       <div className="absolute top-1/4 right-1/4 w-80 h-80 rounded-full bg-primary-600/10 blur-[100px] pointer-events-none" />
       <div className="absolute bottom-1/4 left-1/4 w-60 h-60 rounded-full bg-accent-500/8 blur-[80px] pointer-events-none" />
@@ -54,20 +99,26 @@ export default function SignupPage() {
         transition={{ duration: 0.5 }}
         className="relative w-full max-w-md"
       >
-        <div className="bg-dark-700/80 backdrop-blur-xl border border-white/10 rounded-3xl p-8 shadow-2xl shadow-black/40">
+        <div className="bg-white/90 dark:bg-dark-700/80 backdrop-blur-xl border border-slate-200 dark:border-white/10 rounded-3xl p-8 shadow-2xl shadow-black/10 dark:shadow-black/40">
           {/* Logo */}
           <div className="text-center mb-8">
             <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-primary-500 to-primary-700 flex items-center justify-center shadow-xl shadow-primary-500/30 mx-auto mb-4">
               <Gavel size={26} className="text-white" />
             </div>
-            <h1 className="text-2xl font-bold font-outfit text-white">Create account</h1>
-            <p className="text-sm text-white/40 mt-1">Join AuctionWise and start bidding</p>
+            <h1 className="text-2xl font-bold font-outfit text-slate-900 dark:text-white">Create account</h1>
+            <p className="text-sm text-slate-500 dark:text-white/40 mt-1">Join AuctionWise and start bidding</p>
           </div>
 
           <form onSubmit={handleSubmit} className="space-y-4">
+            {error && (
+              <div role="alert" className="px-4 py-2.5 rounded-xl bg-red-500/10 border border-red-500/20 text-red-500 dark:text-red-400 text-xs font-medium">
+                {error}
+              </div>
+            )}
+
             {/* Name */}
             <div className="relative">
-              <User size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/30" />
+              <User size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-white/30" />
               <input
                 type="text"
                 required
@@ -76,12 +127,13 @@ export default function SignupPage() {
                 placeholder="Your full name"
                 className={inputCls}
                 autoComplete="name"
+                aria-label="Full name"
               />
             </div>
 
             {/* Email */}
             <div className="relative">
-              <Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/30" />
+              <Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-white/30" />
               <input
                 type="email"
                 required
@@ -90,12 +142,13 @@ export default function SignupPage() {
                 placeholder="you@example.com"
                 className={inputCls}
                 autoComplete="email"
+                aria-label="Email address"
               />
             </div>
 
             {/* Password */}
             <div className="relative">
-              <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-white/30" />
+              <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-white/30" />
               <input
                 type={showPw ? 'text' : 'password'}
                 required
@@ -104,11 +157,13 @@ export default function SignupPage() {
                 placeholder="Create a strong password"
                 className={inputCls + ' pr-10'}
                 autoComplete="new-password"
+                aria-label="Password"
               />
               <button
                 type="button"
                 onClick={() => setShowPw(v => !v)}
-                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-white/30 hover:text-white/60 transition-colors"
+                aria-label={showPw ? 'Hide password' : 'Show password'}
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-slate-400 dark:text-white/30 hover:text-slate-600 dark:hover:text-white/60 transition-colors"
               >
                 {showPw ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
@@ -118,7 +173,7 @@ export default function SignupPage() {
             {password && (
               <div className="flex gap-3 flex-wrap">
                 {RULES.map(r => (
-                  <div key={r.label} className={`flex items-center gap-1 text-[11px] transition-colors ${r.test(password) ? 'text-green-400' : 'text-white/20'}`}>
+                  <div key={r.label} className={`flex items-center gap-1 text-[11px] transition-colors ${r.test(password) ? 'text-green-600 dark:text-green-400' : 'text-slate-400 dark:text-white/20'}`}>
                     <CheckCircle size={11} />
                     {r.label}
                   </div>
@@ -137,9 +192,9 @@ export default function SignupPage() {
             </motion.button>
           </form>
 
-          <p className="text-center text-sm text-white/40 mt-6">
+          <p className="text-center text-sm text-slate-500 dark:text-white/40 mt-6">
             Already have an account?{' '}
-            <Link href="/login" className="text-primary-400 hover:text-primary-300 font-semibold transition-colors">
+            <Link href="/login" className="text-primary-600 dark:text-primary-400 hover:text-primary-500 dark:hover:text-primary-300 font-semibold transition-colors">
               Log In
             </Link>
           </p>

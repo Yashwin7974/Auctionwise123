@@ -1,9 +1,19 @@
+import { timingSafeEqual } from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
+
 export const dynamic = 'force-dynamic'
 
+function isAuthorized(secret: string | null): boolean {
+  const expected = process.env.SEED_SECRET
+  if (!expected || !secret) return false
+  const a = Buffer.from(secret)
+  const b = Buffer.from(expected)
+  if (a.length !== b.length) return false
+  return timingSafeEqual(a, b)
+}
+
 export async function POST(req: NextRequest) {
-  const secret = req.headers.get('x-seed-secret')
-  if (!secret || secret !== process.env.SEED_SECRET) {
+  if (!isAuthorized(req.headers.get('x-seed-secret'))) {
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
@@ -13,7 +23,10 @@ export async function POST(req: NextRequest) {
     await seedAuctions()
     return NextResponse.json({ success: true, message: '6 auctions seeded successfully' })
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Unknown error'
-    return NextResponse.json({ error: message }, { status: 400 })
+    if (err instanceof Error && err.message === 'Auctions already seeded') {
+      return NextResponse.json({ error: err.message }, { status: 409 })
+    }
+    console.error('[seed] Error:', err)
+    return NextResponse.json({ error: 'Failed to seed auctions' }, { status: 500 })
   }
 }

@@ -1,12 +1,14 @@
 'use client'
 
-import { useState } from 'react'
-import { motion, AnimatePresence } from 'framer-motion'
+import { useEffect, useState } from 'react'
+import Link from 'next/link'
+import { motion } from 'framer-motion'
 import { Gavel, Loader2, AlertCircle } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAuth } from './AuthProvider'
 import { getIdToken } from '@/lib/auth'
 import type { Auction } from '@/lib/db'
+import { toMillis } from './Timer'
 
 interface Props {
   auction:   Auction
@@ -14,12 +16,33 @@ interface Props {
 }
 
 export default function BidBox({ auction, disabled = false }: Props) {
-  const { user }            = useAuth()
-  const [amount, setAmount] = useState<string>('')
-  const [loading, setLoading] = useState(false)
+  const { user, loading: authLoading } = useAuth()
+  const [amount, setAmount]            = useState<string>('')
+  const [loading, setLoading]          = useState(false)
+  const endMs                          = toMillis(auction.endTime)
+  const [expired, setExpired]          = useState(auction.status === 'ended')
 
-  const minBid = auction.currentBid + 1
-  const isExpired = auction.endTime.toMillis() < Date.now()
+  useEffect(() => {
+    const check = () => auction.status === 'ended' || (endMs > 0 && endMs <= Date.now())
+    if (check()) {
+      setExpired(true)
+      return
+    }
+    setExpired(false)
+    if (endMs <= 0) return
+
+    const remaining = endMs - Date.now()
+    // Cap timeout delay at 2^31 - 1 ms to prevent instant overflow firing
+    const MAX_DELAY = 2_147_483_647
+    if (remaining > MAX_DELAY) return
+    const timer = setTimeout(() => setExpired(true), remaining)
+    return () => clearTimeout(timer)
+  }, [auction.status, endMs])
+
+  const currentBid = Number(auction.currentBid ?? auction.startingPrice ?? 0)
+  const minBid     = currentBid + 1
+  const isOwner    = Boolean(user && auction.createdBy && user.uid === auction.createdBy)
+  const isEnded    = expired || disabled || auction.status === 'ended'
 
   async function handleBid(e: React.FormEvent) {
     e.preventDefault()
@@ -27,17 +50,32 @@ export default function BidBox({ auction, disabled = false }: Props) {
       toast.error('Please log in to place a bid')
       return
     }
+    if (isOwner) {
+      toast.error('You cannot bid on your own auction')
+      return
+    }
+    if (isEnded || (endMs > 0 && endMs <= Date.now())) {
+      setExpired(true)
+      toast.error('This auction has already ended')
+      return
+    }
 
-    const bidAmount = Number(amount)
-    if (isNaN(bidAmount) || bidAmount < minBid) {
-      toast.error(`Bid must be at least ₹${minBid.toLocaleString('en-IN')}`)
+    const trimmed   = amount.trim()
+    const bidAmount = Number(trimmed)
+    if (!trimmed || !Number.isFinite(bidAmount) || !Number.isInteger(bidAmount) || bidAmount < minBid) {
+      toast.error(`Enter a whole rupee amount of at least ₹${minBid.toLocaleString('en-IN')}`)
       return
     }
 
     setLoading(true)
     try {
       const token = await getIdToken()
-      const res   = await fetch('/api/place-bid', {
+      if (!token) {
+        toast.error('Your session expired — please log in again')
+        return
+      }
+
+      const res = await fetch('/api/place-bid', {
         method:  'POST',
         headers: {
           'Content-Type':  'application/json',
@@ -45,10 +83,11 @@ export default function BidBox({ auction, disabled = false }: Props) {
         },
         body: JSON.stringify({ auctionId: auction.id, amount: bidAmount }),
       })
-      const data = await res.json()
+
+      const data = await res.json().catch(() => ({} as { error?: string }))
 
       if (!res.ok) {
-        toast.error(data.error ?? 'Bid failed')
+        toast.error(data.error ?? 'Bid failed — please try again')
       } else {
         toast.success(`🎉 Bid of ₹${bidAmount.toLocaleString('en-IN')} placed!`)
         setAmount('')
@@ -60,15 +99,24 @@ export default function BidBox({ auction, disabled = false }: Props) {
     }
   }
 
-  if (isExpired || disabled) {
+  if (isEnded) {
     return (
-      <div className="rounded-2xl border border-white/5 bg-dark-600/60 p-5 text-center">
-        <p className="text-white/50 font-semibold">⏱ This auction has ended</p>
-        {auction.bids?.length > 0 && (
-          <p className="text-accent-400 font-bold mt-1">
-            Winning bid: ₹{auction.currentBid.toLocaleString('en-IN')}
+      <div className="rounded-2xl border border-gray-200 dark:border-white/5 bg-gray-100 dark:bg-dark-600/60 p-5 text-center">
+        <p className="text-gray-600 dark:text-white/50 font-semibold">⏱ This auction has ended</p>
+        {(auction.bids?.length ?? 0) > 0 && (
+          <p className="text-amber-600 dark:text-accent-400 font-bold mt-1">
+            Winning bid: ₹{currentBid.toLocaleString('en-IN')}
           </p>
         )}
+      </div>
+    )
+  }
+
+  if (authLoading) {
+    return (
+      <div className="rounded-2xl border border-gray-200 dark:border-white/5 bg-gray-50 dark:bg-dark-600/60 p-5 flex items-center justify-center gap-2 text-sm text-gray-500 dark:text-white/40">
+        <Loader2 size={16} className="animate-spin text-primary-400" />
+        Checking account...
       </div>
     )
   }
@@ -76,40 +124,56 @@ export default function BidBox({ auction, disabled = false }: Props) {
   if (!user) {
     return (
       <div className="rounded-2xl border border-primary-500/20 bg-primary-500/5 p-5 text-center">
-        <AlertCircle className="mx-auto mb-2 text-primary-400" size={24} />
-        <p className="text-white/70 text-sm mb-3">Log in to place a bid on this item</p>
-        <a href="/login" className="inline-block bg-primary-600 hover:bg-primary-500 text-white font-semibold px-6 py-2 rounded-xl transition-colors text-sm">
+        <AlertCircle className="mx-auto mb-2 text-primary-500 dark:text-primary-400" size={24} />
+        <p className="text-gray-700 dark:text-white/70 text-sm mb-3">Log in to place a bid on this item</p>
+        <Link
+          href="/login"
+          className="inline-block bg-primary-600 hover:bg-primary-500 text-white font-semibold px-6 py-2 rounded-xl transition-colors text-sm"
+        >
           Log In to Bid
-        </a>
+        </Link>
+      </div>
+    )
+  }
+
+  if (isOwner) {
+    return (
+      <div className="rounded-2xl border border-gray-200 dark:border-white/10 bg-gray-50 dark:bg-dark-600/60 p-5 text-center">
+        <AlertCircle className="mx-auto mb-2 text-amber-500 dark:text-accent-400" size={22} />
+        <p className="text-gray-700 dark:text-white/70 text-sm font-medium">This is your listing</p>
+        <p className="text-gray-500 dark:text-white/40 text-xs mt-1">You cannot place bids on your own auction.</p>
       </div>
     )
   }
 
   return (
     <motion.div
-      className="rounded-2xl border border-primary-500/20 bg-dark-600/60 backdrop-blur-sm p-5"
+      className="rounded-2xl border border-primary-500/20 bg-white dark:bg-dark-600/60 backdrop-blur-sm p-5 shadow-sm dark:shadow-none"
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
     >
-      <h3 className="font-semibold text-white mb-1">Place Your Bid</h3>
-      <p className="text-xs text-white/40 mb-4">
-        Minimum bid: <span className="text-accent-400 font-semibold">₹{minBid.toLocaleString('en-IN')}</span>
+      <h3 className="font-semibold text-gray-900 dark:text-white mb-1">Place Your Bid</h3>
+      <p className="text-xs text-gray-500 dark:text-white/40 mb-4">
+        Minimum bid: <span className="text-amber-600 dark:text-accent-400 font-semibold">₹{minBid.toLocaleString('en-IN')}</span>
       </p>
 
-      <form onSubmit={handleBid} className="space-y-3">
+      <form onSubmit={handleBid} className="space-y-3" noValidate>
         <div className="relative">
-          <span className="absolute left-4 top-1/2 -translate-y-1/2 text-accent-400 font-bold text-sm">₹</span>
+          <label htmlFor={`bid-input-${auction.id}`} className="sr-only">Bid amount in rupees</label>
+          <span className="absolute left-4 top-1/2 -translate-y-1/2 text-amber-600 dark:text-accent-400 font-bold text-sm">₹</span>
           <input
+            id={`bid-input-${auction.id}`}
             type="number"
+            inputMode="numeric"
             value={amount}
             onChange={e => setAmount(e.target.value)}
             min={minBid}
-            step={100}
+            step={1}
             placeholder={minBid.toLocaleString('en-IN')}
             className="
               w-full pl-8 pr-4 py-3 rounded-xl
-              bg-dark-500/80 border border-white/10
-              text-white placeholder-white/20
+              bg-gray-50 dark:bg-dark-500/80 border border-gray-200 dark:border-white/10
+              text-gray-900 dark:text-white placeholder-gray-400 dark:placeholder-white/20
               focus:outline-none focus:border-primary-500 focus:ring-1 focus:ring-primary-500/50
               transition-all text-sm font-mono
             "
@@ -123,8 +187,9 @@ export default function BidBox({ auction, disabled = false }: Props) {
             <button
               key={add}
               type="button"
-              onClick={() => setAmount(String(minBid + add))}
-              className="flex-1 py-1.5 rounded-lg text-xs font-semibold bg-white/5 hover:bg-primary-500/20 text-white/60 hover:text-primary-300 border border-white/5 hover:border-primary-500/30 transition-all"
+              disabled={loading}
+              onClick={() => setAmount(String(currentBid + add))}
+              className="flex-1 py-1.5 rounded-lg text-xs font-semibold bg-gray-100 dark:bg-white/5 hover:bg-primary-500/15 dark:hover:bg-primary-500/20 text-gray-700 dark:text-white/60 hover:text-primary-600 dark:hover:text-primary-300 border border-gray-200 dark:border-white/5 hover:border-primary-500/30 disabled:opacity-50 disabled:cursor-not-allowed transition-all"
             >
               +₹{add.toLocaleString('en-IN')}
             </button>
@@ -134,8 +199,8 @@ export default function BidBox({ auction, disabled = false }: Props) {
         <motion.button
           type="submit"
           disabled={loading}
-          whileHover={{ scale: 1.02 }}
-          whileTap={{ scale: 0.98 }}
+          whileHover={{ scale: loading ? 1 : 1.02 }}
+          whileTap={{ scale: loading ? 1 : 0.98 }}
           className="
             w-full py-3 rounded-xl font-bold text-sm
             bg-gradient-to-r from-primary-600 to-primary-500

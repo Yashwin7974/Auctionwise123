@@ -8,16 +8,20 @@ import {
 } from 'firebase/auth'
 import { auth } from './firebase'
 
-// ── Sign Up ─────────────────────────────────────────────────────────────────
+// ── Sign Up ──────────────────────────────────────────────────────────────────
 export async function signUp(email: string, password: string, displayName: string) {
-  const cred = await createUserWithEmailAndPassword(auth, email, password)
-  await updateProfile(cred.user, { displayName })
+  const cred = await createUserWithEmailAndPassword(auth, email.trim(), password)
+  const trimmedName = displayName.trim()
+  if (trimmedName) {
+    await updateProfile(cred.user, { displayName: trimmedName })
+    await cred.user.reload()
+  }
   return cred.user
 }
 
-// ── Sign In ─────────────────────────────────────────────────────────────────
+// ── Sign In ──────────────────────────────────────────────────────────────────
 export async function signIn(email: string, password: string) {
-  const cred = await signInWithEmailAndPassword(auth, email, password)
+  const cred = await signInWithEmailAndPassword(auth, email.trim(), password)
   return cred.user
 }
 
@@ -26,7 +30,7 @@ export async function signOut() {
   await firebaseSignOut(auth)
 }
 
-// ── Auth State Observer ───────────────────────────────────────────────────────
+// ── Auth State Observer ──────────────────────────────────────────────────────
 export function onAuthChange(callback: (user: User | null) => void) {
   return onAuthStateChanged(auth, callback)
 }
