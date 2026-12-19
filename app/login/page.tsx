@@ -76,18 +76,24 @@ export default function LoginPage() {
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-dark-900 flex items-center justify-center px-4 pt-24 pb-12 relative overflow-hidden">
-      {/* Background orbs */}
-      <div className="absolute top-1/3 left-1/4 w-80 h-80 rounded-full bg-primary-600/10 blur-[100px] pointer-events-none" />
-      <div className="absolute bottom-1/3 right-1/4 w-60 h-60 rounded-full bg-accent-500/8 blur-[80px] pointer-events-none" />
+      {/* Background orbs (zero-filter radial gradients) */}
+      <div
+        className="absolute top-1/3 left-1/4 w-96 h-96 rounded-full pointer-events-none"
+        style={{ background: 'radial-gradient(circle, rgba(124,58,237,0.12) 0%, transparent 70%)' }}
+      />
+      <div
+        className="absolute bottom-1/3 right-1/4 w-80 h-80 rounded-full pointer-events-none"
+        style={{ background: 'radial-gradient(circle, rgba(245,158,11,0.08) 0%, transparent 70%)' }}
+      />
 
       <motion.div
-        initial={{ opacity: 0, y: 24 }}
+        initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.5 }}
+        transition={{ duration: 0.3 }}
         className="relative w-full max-w-md"
       >
         {/* Card */}
-        <div className="bg-white/90 dark:bg-dark-700/80 backdrop-blur-xl border border-slate-200 dark:border-white/10 rounded-3xl p-8 shadow-2xl shadow-black/10 dark:shadow-black/40">
+        <div className="bg-white/95 dark:bg-dark-700/90 backdrop-blur-sm border border-slate-200 dark:border-white/10 rounded-3xl p-8 shadow-2xl shadow-black/10 dark:shadow-black/40">
           {/* Logo */}
           <div className="text-center mb-8">
             <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-primary-500 to-primary-700 flex items-center justify-center shadow-xl shadow-primary-500/30 mx-auto mb-4">

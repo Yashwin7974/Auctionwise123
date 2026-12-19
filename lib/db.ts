@@ -21,7 +21,7 @@ export interface Bid {
   userId:    string
   userEmail: string
   amount:    number
-  timestamp: Timestamp
+  timestamp: Timestamp | number
 }
 
 export interface Auction {
@@ -33,10 +33,10 @@ export interface Auction {
   condition:      string
   startingPrice:  number
   currentBid:     number
-  endTime:        Timestamp
+  endTime:        Timestamp | number
   createdBy:      string
   createdByEmail: string
-  createdAt:      Timestamp
+  createdAt:      Timestamp | number
   bids:           Bid[]
   status:         'active' | 'ended'
   totalBids:      number
@@ -127,7 +127,9 @@ export async function getUserAuctions(userId: string): Promise<Auction[]> {
   const q = query(auctionsRef(), where('createdBy', '==', userId))
   const snap = await getDocs(q)
   const list = snap.docs.map(d => ({ id: d.id, ...d.data() } as Auction))
-  list.sort((a, b) => (b.createdAt?.toMillis?.() ?? 0) - (a.createdAt?.toMillis?.() ?? 0))
+  const toMs = (v: Timestamp | number | undefined) =>
+    typeof v === 'number' ? v : (v?.toMillis?.() ?? 0)
+  list.sort((a, b) => toMs(b.createdAt) - toMs(a.createdAt))
   return list
 }
 

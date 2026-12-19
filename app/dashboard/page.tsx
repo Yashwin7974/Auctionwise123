@@ -28,7 +28,9 @@ function isValidImageUrl(url: string): boolean {
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return true
   try {
     const parsed = new URL(trimmed)
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false
+    if (parsed.hostname.includes('google.') && parsed.pathname.startsWith('/imgres')) return false
+    return true
   } catch {
     return false
   }
@@ -174,7 +176,7 @@ function CreateAuctionModal({ onClose, onCreated }: { onClose: () => void; onCre
       return
     }
     if (imageList.some(url => !isValidImageUrl(url))) {
-      toast.error('All image URLs must start with https://, http://, or /')
+      toast.error('Please enter direct image URLs (https://, http://, or / — not Google Images links)')
       return
     }
 

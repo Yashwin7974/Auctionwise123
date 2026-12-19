@@ -5,8 +5,8 @@ import Image from 'next/image'
 import Link from 'next/link'
 import { motion } from 'framer-motion'
 import { TrendingUp, Tag, Gavel } from 'lucide-react'
-import type { Auction } from '@/lib/db'
-import Timer, { toMillis } from './Timer'
+import type { Auction, Bid } from '@/lib/db'
+import Timer, { toMillis, type TimestampLike } from './Timer'
 
 const CATEGORY_COLORS: Record<string, string> = {
   Electronics: 'bg-blue-500/15 text-blue-700 dark:bg-blue-500/20 dark:text-blue-300',
@@ -27,18 +27,26 @@ const OPTIMIZED_HOSTS = new Set([
 function resolveImage(raw?: string): { src: string; unoptimized: boolean } | null {
   const trimmed = raw?.trim()
   if (!trimmed) return null
+  if (trimmed.toLowerCase().startsWith('data:')) return null
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return { src: trimmed, unoptimized: false }
   try {
     const parsed = new URL(trimmed)
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null
+    if (parsed.pathname.startsWith('/imgres') && /(^|\.)google\./i.test(parsed.hostname)) return null
     return { src: trimmed, unoptimized: !OPTIMIZED_HOSTS.has(parsed.hostname) }
   } catch {
     return null
   }
 }
 
+type AuctionProp = Omit<Auction, 'endTime' | 'createdAt' | 'bids'> & {
+  endTime:    TimestampLike
+  createdAt?: TimestampLike
+  bids?:      Array<Omit<Bid, 'timestamp'> & { timestamp: TimestampLike }>
+}
+
 interface Props {
-  auction: Auction
+  auction: AuctionProp
   index?:  number
 }
 
@@ -67,10 +75,10 @@ export default function AuctionCard({ auction, index = 0 }: Props) {
 
   return (
     <motion.div
-      initial={{ opacity: 0, y: 24 }}
+      initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4, delay: Math.min(index, 8) * 0.06 }}
-      whileHover={{ y: -4, transition: { duration: 0.2 } }}
+      transition={{ duration: 0.2, delay: Math.min(index * 0.03, 0.15) }}
+      whileHover={{ y: -3, transition: { duration: 0.15 } }}
     >
       <Link href={`/auctions/${auction.id}`} className="block group">
         <div className="
@@ -88,10 +96,11 @@ export default function AuctionCard({ auction, index = 0 }: Props) {
                 src={resolvedImg.src}
                 alt={auction.title || 'Auction item'}
                 fill
+                priority={index < 3}
                 unoptimized={resolvedImg.unoptimized}
                 onError={() => setImgFailed(true)}
-                className="object-cover transition-transform duration-500 group-hover:scale-105"
-                sizes="(max-width:768px) 100vw, (max-width:1200px) 50vw, 33vw"
+                className="object-cover transition-transform duration-300 group-hover:scale-105"
+                sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
               />
             ) : (
               <div className="absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-br from-primary-500/15 to-accent-500/10 text-primary-500/60 dark:text-white/30">
@@ -118,7 +127,7 @@ export default function AuctionCard({ auction, index = 0 }: Props) {
 
             {/* Timer top-right */}
             {!isExpired && (
-              <div className="absolute top-3 right-3 bg-black/70 backdrop-blur-sm rounded-lg px-2 py-1">
+              <div className="absolute top-3 right-3 bg-black/75 rounded-lg px-2 py-1">
                 <Timer endTime={auction.endTime} compact onExpire={() => setIsExpired(true)} />
               </div>
             )}

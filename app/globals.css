@@ -17,7 +17,7 @@
   }
 
   body {
-    @apply bg-slate-50 text-slate-900 min-h-screen transition-colors duration-200;
+    @apply bg-slate-50 text-slate-900 min-h-screen transition-colors duration-150;
   }
 
   .dark body {
@@ -28,7 +28,7 @@
 @layer components {
   /* Glass card */
   .glass {
-    @apply backdrop-blur-xl bg-black/5 border border-black/10 dark:bg-white/5 dark:border-white/10;
+    @apply backdrop-blur-sm bg-black/5 border border-black/10 dark:bg-white/5 dark:border-white/10;
   }
 
   /* Section wrapper */

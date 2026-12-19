@@ -7,11 +7,17 @@ import { Gavel, Loader2, AlertCircle } from 'lucide-react'
 import toast from 'react-hot-toast'
 import { useAuth } from './AuthProvider'
 import { getIdToken } from '@/lib/auth'
-import type { Auction } from '@/lib/db'
-import { toMillis } from './Timer'
+import type { Auction, Bid } from '@/lib/db'
+import { toMillis, type TimestampLike } from './Timer'
+
+type AuctionProp = Omit<Auction, 'endTime' | 'createdAt' | 'bids'> & {
+  endTime:    TimestampLike
+  createdAt?: TimestampLike
+  bids?:      Array<Omit<Bid, 'timestamp'> & { timestamp: TimestampLike }>
+}
 
 interface Props {
-  auction:   Auction
+  auction:   AuctionProp
   disabled?: boolean
 }
 
@@ -148,7 +154,7 @@ export default function BidBox({ auction, disabled = false }: Props) {
 
   return (
     <motion.div
-      className="rounded-2xl border border-primary-500/20 bg-white dark:bg-dark-600/60 backdrop-blur-sm p-5 shadow-sm dark:shadow-none"
+      className="rounded-2xl border border-primary-500/20 bg-white dark:bg-dark-600/80 p-5 shadow-sm dark:shadow-none"
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
     >

@@ -14,6 +14,18 @@ function isAdmin(uid: string): boolean {
   return adminUids.includes(uid)
 }
 
+function isGoogleImgresUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url)
+    return (
+      (parsed.hostname === 'www.google.com' || parsed.hostname.endsWith('.google.com')) &&
+      parsed.pathname.startsWith('/imgres')
+    )
+  } catch {
+    return false
+  }
+}
+
 function isValidImageUrl(url: string): boolean {
   if (url.startsWith('/')) return !url.startsWith('//')
   try {
@@ -103,6 +115,12 @@ export async function POST(req: NextRequest) {
     }
     if (cleanImages.length > 10) {
       return NextResponse.json({ error: 'Maximum 10 image URLs allowed' }, { status: 400 })
+    }
+    if (cleanImages.some(isGoogleImgresUrl)) {
+      return NextResponse.json(
+        { error: 'Please paste a direct image URL (not a Google Images link)' },
+        { status: 400 },
+      )
     }
     if (!cleanImages.every(isValidImageUrl)) {
       return NextResponse.json({ error: 'All image URLs must be valid http(s) or relative paths' }, { status: 400 })

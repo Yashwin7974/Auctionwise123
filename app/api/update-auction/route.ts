@@ -13,6 +13,18 @@ function isAuthorized(secret: string | null): boolean {
   return timingSafeEqual(a, b)
 }
 
+function isGoogleImgresUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url)
+    return (
+      (parsed.hostname === 'www.google.com' || parsed.hostname.endsWith('.google.com')) &&
+      parsed.pathname.startsWith('/imgres')
+    )
+  } catch {
+    return false
+  }
+}
+
 function isValidImageUrl(url: string): boolean {
   if (url.startsWith('/')) return !url.startsWith('//')
   try {
@@ -54,7 +66,16 @@ export async function POST(req: NextRequest) {
       .map(img => img.trim())
       .filter(Boolean)
 
-    if (cleanImages.length === 0 || !cleanImages.every(isValidImageUrl)) {
+    if (cleanImages.length === 0) {
+      return NextResponse.json({ error: 'Provide at least one valid image URL' }, { status: 400 })
+    }
+    if (cleanImages.some(isGoogleImgresUrl)) {
+      return NextResponse.json(
+        { error: 'Please paste a direct image URL (not a Google Images link)' },
+        { status: 400 },
+      )
+    }
+    if (!cleanImages.every(isValidImageUrl)) {
       return NextResponse.json({ error: 'Provide at least one valid image URL' }, { status: 400 })
     }
 

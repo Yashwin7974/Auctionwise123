@@ -29,7 +29,9 @@ function isValidImageUrl(url: string | undefined): url is string {
   if (trimmed.startsWith('/') && !trimmed.startsWith('//')) return true
   try {
     const parsed = new URL(trimmed)
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:'
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false
+    if (parsed.hostname.includes('google.') && parsed.pathname.startsWith('/imgres')) return false
+    return true
   } catch {
     return false
   }

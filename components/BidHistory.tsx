@@ -7,7 +7,7 @@ import type { Bid } from '@/lib/db'
 import { toMillis, type TimestampLike } from './Timer'
 
 interface Props {
-  bids: Bid[]
+  bids: Array<Omit<Bid, 'timestamp'> & { timestamp: TimestampLike }>
 }
 
 function formatTimestamp(ts: TimestampLike) {
@@ -62,7 +62,7 @@ export default function BidHistory({ bids }: Props) {
       className="rounded-xl border border-gray-200 dark:border-white/5 bg-white dark:bg-dark-600/40 overflow-y-auto"
       style={{ maxHeight: 320 }}
     >
-      <div className="sticky top-0 z-10 px-4 py-2 border-b border-gray-200 dark:border-white/5 bg-white/90 dark:bg-dark-600/90 backdrop-blur-sm flex items-center justify-between">
+      <div className="sticky top-0 z-10 px-4 py-2 border-b border-gray-200 dark:border-white/5 bg-white/95 dark:bg-dark-600/95 flex items-center justify-between">
         <span className="text-xs font-semibold text-gray-600 dark:text-white/60 uppercase tracking-wider">Bid History</span>
         <span className="text-xs text-amber-600 dark:text-accent-400 font-bold">
           {sorted.length} bid{sorted.length !== 1 ? 's' : ''}
@@ -78,7 +78,7 @@ export default function BidHistory({ bids }: Props) {
               key={`${bid.userId}-${amt}-${tsMs}`}
               initial={{ opacity: 0, x: -20, backgroundColor: 'rgba(124,58,237,0.25)' }}
               animate={{ opacity: 1, x: 0, backgroundColor: 'rgba(0,0,0,0)' }}
-              transition={{ duration: 0.45 }}
+              transition={{ duration: 0.25 }}
               className={`
                 flex items-center justify-between px-4 py-3
                 border-b border-gray-100 dark:border-white/5 last:border-0
