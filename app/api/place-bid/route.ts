@@ -1,41 +1,12 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { Timestamp } from 'firebase-admin/firestore'
+import { getAdminAuth, getAdminDb } from '@/lib/firebase-admin'
 
 export const dynamic = 'force-dynamic'
 
 class HttpError extends Error {
   constructor(public status: number, message: string) {
     super(message)
-  }
-}
-
-async function getFirebaseDb() {
-  const { db } = await import('@/lib/firebase')
-  return db
-}
-
-async function verifyToken(token: string): Promise<{ uid: string; email: string } | null> {
-  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY
-  if (!apiKey || apiKey === 'placeholder') return null
-
-  try {
-    const res = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
-      {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ idToken: token }),
-      },
-    )
-    if (!res.ok) return null
-    const data = await res.json()
-    const user = data?.users?.[0]
-    if (!user?.localId) return null
-    return {
-      uid:   String(user.localId),
-      email: typeof user.email === 'string' ? user.email : '',
-    }
-  } catch {
-    return null
   }
 }
 
@@ -54,6 +25,10 @@ function getEndTimeMillis(value: unknown): number | null {
     const ts = value as { seconds: number; nanoseconds?: number }
     return ts.seconds * 1000 + Math.floor((ts.nanoseconds ?? 0) / 1_000_000)
   }
+  if (value && typeof (value as { _seconds?: unknown })._seconds === 'number') {
+    const ts = value as { _seconds: number; _nanoseconds?: number }
+    return ts._seconds * 1000 + Math.floor((ts._nanoseconds ?? 0) / 1_000_000)
+  }
   return null
 }
 
@@ -68,8 +43,16 @@ export async function POST(req: NextRequest) {
     if (!token) {
       return NextResponse.json({ error: 'Unauthorized — empty token' }, { status: 401 })
     }
-    const user = await verifyToken(token)
-    if (!user) {
+
+    const adminAuth = getAdminAuth()
+    let user: { uid: string; email: string }
+    try {
+      const decoded = await adminAuth.verifyIdToken(token)
+      user = {
+        uid:   decoded.uid,
+        email: typeof decoded.email === 'string' ? decoded.email : '',
+      }
+    } catch {
       return NextResponse.json({ error: 'Unauthorized — invalid token' }, { status: 401 })
     }
 
@@ -101,21 +84,18 @@ export async function POST(req: NextRequest) {
       )
     }
 
-    // ── 3. Lazy Firebase imports ─────────────────────────────────────────────
-    const db = await getFirebaseDb()
-    const { doc, runTransaction, Timestamp } = await import('firebase/firestore')
-
-    // ── 4. Atomic transactional bid placement ────────────────────────────────
-    const auctionRef = doc(db, 'auctions', cleanAuctionId)
+    // ── 3. Atomic transactional bid placement ────────────────────────────────
+    const db         = getAdminDb()
+    const auctionRef = db.collection('auctions').doc(cleanAuctionId)
     const masked     = maskEmail(user.email)
 
-    const placedBid = await runTransaction(db, async tx => {
+    const placedBid = await db.runTransaction(async tx => {
       const auctionSnap = await tx.get(auctionRef)
-      if (!auctionSnap.exists()) {
+      if (!auctionSnap.exists) {
         throw new HttpError(404, 'Auction not found')
       }
 
-      const auction = auctionSnap.data()
+      const auction = auctionSnap.data() ?? {}
 
       if (auction.status === 'ended') {
         throw new HttpError(400, 'Auction has ended')

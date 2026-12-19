@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
+import { getAdminDb } from '@/lib/firebase-admin'
 
 export const dynamic = 'force-dynamic'
 
@@ -57,15 +58,14 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Provide at least one valid image URL' }, { status: 400 })
     }
 
-    const { db } = await import('@/lib/firebase')
-    const { collection, getDocs, updateDoc, doc } = await import('firebase/firestore')
+    const db   = getAdminDb()
+    const snap = await db.collection('auctions').get()
 
-    const snap = await getDocs(collection(db, 'auctions'))
     const matches: string[] = []
     for (const d of snap.docs) {
       const data = d.data()
       if (typeof data.title === 'string' && data.title.toLowerCase().includes(needle)) {
-        await updateDoc(doc(db, 'auctions', d.id), { images: cleanImages })
+        await d.ref.update({ images: cleanImages })
         matches.push(d.id)
       }
     }

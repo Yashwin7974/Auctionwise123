@@ -1,32 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { FieldValue, Timestamp } from 'firebase-admin/firestore'
+import { getAdminAuth, getAdminDb } from '@/lib/firebase-admin'
 
 export const dynamic = 'force-dynamic'
-
-async function verifyToken(token: string): Promise<{ uid: string; email: string } | null> {
-  const apiKey = process.env.NEXT_PUBLIC_FIREBASE_API_KEY
-  if (!apiKey || apiKey === 'placeholder') return null
-
-  try {
-    const res = await fetch(
-      `https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=${encodeURIComponent(apiKey)}`,
-      {
-        method:  'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body:    JSON.stringify({ idToken: token }),
-      },
-    )
-    if (!res.ok) return null
-    const data = await res.json()
-    const user = data?.users?.[0]
-    if (!user?.localId) return null
-    return {
-      uid:   String(user.localId),
-      email: typeof user.email === 'string' ? user.email : '',
-    }
-  } catch {
-    return null
-  }
-}
 
 function isAdmin(uid: string): boolean {
   const adminOnly = process.env.NEXT_PUBLIC_ADMIN_ONLY === 'true'
@@ -59,8 +35,16 @@ export async function POST(req: NextRequest) {
     if (!token) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 })
     }
-    const user = await verifyToken(token)
-    if (!user) {
+
+    const adminAuth = getAdminAuth()
+    let user: { uid: string; email: string }
+    try {
+      const decoded = await adminAuth.verifyIdToken(token)
+      user = {
+        uid:   decoded.uid,
+        email: typeof decoded.email === 'string' ? decoded.email : '',
+      }
+    } catch {
       return NextResponse.json({ error: 'Invalid token' }, { status: 401 })
     }
 
@@ -141,11 +125,9 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'End time must be in the future' }, { status: 400 })
     }
 
-    // ── 4. Lazy Firebase imports ─────────────────────────────────────────────
-    const { db } = await import('@/lib/firebase')
-    const { collection, addDoc, Timestamp, serverTimestamp } = await import('firebase/firestore')
-
-    const created = await addDoc(collection(db, 'auctions'), {
+    // ── 4. Create auction via Admin Firestore ────────────────────────────────
+    const db      = getAdminDb()
+    const created = await db.collection('auctions').add({
       title:          cleanTitle,
       description:    cleanDescription,
       images:         cleanImages,
@@ -159,7 +141,7 @@ export async function POST(req: NextRequest) {
       bids:           [],
       totalBids:      0,
       status:         'active',
-      createdAt:      serverTimestamp(),
+      createdAt:      FieldValue.serverTimestamp(),
     })
 
     return NextResponse.json({ success: true, id: created.id }, { status: 201 })

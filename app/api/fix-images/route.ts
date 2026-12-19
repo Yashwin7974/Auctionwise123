@@ -1,5 +1,6 @@
 import { timingSafeEqual } from 'crypto'
 import { NextRequest, NextResponse } from 'next/server'
+import { getAdminDb } from '@/lib/firebase-admin'
 
 export const dynamic = 'force-dynamic'
 
@@ -18,15 +19,14 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { db } = await import('@/lib/firebase')
-    const { collection, getDocs, doc, updateDoc } = await import('firebase/firestore')
+    const db   = getAdminDb()
+    const snap = await db.collection('auctions').get()
 
-    const snap = await getDocs(collection(db, 'auctions'))
     let count = 0
     for (const d of snap.docs) {
       const data = d.data()
       if (Array.isArray(data.images) && data.images.length > 1 && typeof data.images[0] === 'string') {
-        await updateDoc(doc(db, 'auctions', d.id), { images: [data.images[0]] })
+        await d.ref.update({ images: [data.images[0]] })
         count++
       }
     }
